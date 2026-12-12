@@ -139,7 +139,7 @@ def main():
         {"шаг": "то же × поправка на перекос по группе товаров", "ошибка в разах": round(err(p_simple, y), 3)},
         {"шаг": "тип + сила точки + сдвиг (одна формула)", "ошибка в разах":
             round(err(shifted_rule(np.nan_to_num(X['base'].to_numpy()), np.log1p(y), outlet_folds(ctx.val)), y), 3)},
-        {"шаг": "LightGBM на 28 признаках пары", "ошибка в разах": round(err(p_gbm, y), 3)},
+        {"шаг": "LightGBM на 30 признаках пары", "ошибка в разах": round(err(p_gbm, y), 3)},
     ])
 
     REPORTS.mkdir(exist_ok=True)

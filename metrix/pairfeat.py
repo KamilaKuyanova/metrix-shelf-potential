@@ -77,6 +77,7 @@ class PairFeatures:
         self.nbrs = np.argsort(-sim, axis=1)[:, :K_NEIGHBORS]
 
         self.als_pred = self._als(self.resid)
+        self.district = o["district"].to_numpy()
 
         prof_df = ctx.profile.set_index("outlet_id").reindex(o["outlet_id"])
         self.outlet_tab = pd.DataFrame({
@@ -127,6 +128,25 @@ class PairFeatures:
                 Uw = U[w]
                 V[j] = np.linalg.solve(Uw.T @ Uw + I, Uw.T @ X[w, j])
         return U @ V.T
+
+    def _district(self, oi, si):
+        d_res = np.full(len(oi), np.nan)
+        d_pen = np.full(len(oi), np.nan)
+        for d in np.unique(self.district):
+            rows = np.flatnonzero(self.district == d)
+            pos = {r: k for k, r in enumerate(rows)}
+            m = np.flatnonzero(self.district[oi] == d)
+            if not len(m):
+                continue
+            own = np.array([pos[x] for x in oi[m]])
+            cols = self.resid[rows][:, si[m]].T                    # (пары района, точки района)
+            acc = self.A[rows][:, si[m]].T.copy()
+            cols[np.arange(len(m)), own] = np.nan
+            acc[np.arange(len(m)), own] = np.nan
+            with np.errstate(all="ignore"):
+                d_res[m] = np.nanmedian(cols, axis=1)
+                d_pen[m] = np.nanmean(acc, axis=1)
+        return d_res, d_pen
 
     def build(self, pairs):
         oi = pairs["outlet_id"].map(self.oid).to_numpy()
@@ -179,6 +199,9 @@ class PairFeatures:
             f["other_species_max"] = np.nanmax(np.where(other_sp, R_rows, np.nan), axis=1)
         f["is_cat_sku"] = (sp == "cat").astype(int)
 
+        # район: насколько этот же товар продаётся сильнее/слабее нормы у соседей по району (сама точка исключена)
+        f["dist_resid"], f["dist_pen"] = self._district(oi, si)
+
         # свежесть точки: дни с открытия и оборот последних 60 дней против среднего
         f["days_open"] = self.days_open[oi]
         f["recent_vs_avg"] = self.recent_vs_avg[oi]
@@ -190,6 +213,7 @@ class PairFeatures:
 
 
 FEATURES = ["sku_med", "cat_med", "cat_pen", "outlet_index", "group_index", "n_stocked_grp",
+            "dist_resid", "dist_pen",
             "nb_med", "nb_resid", "nb_pen", "als", "base",
             "cat0", "locality", "area_m2", "checkouts", "is_key_account", "is_new", "months_hist",
             "log_kzt_month", "n_skus", "group", "log_price", "min_pack",
